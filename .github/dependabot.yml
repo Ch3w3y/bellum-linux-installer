@@ -1,0 +1,29 @@
+# Dependabot version updates. Runtime pins (Proton-CachyOS, umu-launcher,
+# Astarte Launcher builds) are not Dependabot ecosystems; the scheduled
+# update-pins workflow keeps those current.
+version: 2
+updates:
+  # Workflow actions are pinned by commit SHA with the version in a comment;
+  # Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'CI'
+
+  # Go modules, including the govulncheck tool pin in go.mod.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      go-modules:
+        patterns: ['*']
+    commit-message:
+      prefix: 'Go'
