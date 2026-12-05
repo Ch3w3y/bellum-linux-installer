@@ -47,7 +47,7 @@ jobs:
 
       - name: Vulnerability check
         run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: Module pinning is clean (no go mod tidy drift)
         run: |

@@ -114,7 +114,7 @@ jobs:
         run: |
           go version
           make check
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           GOARCH=${{ matrix.arch }} "$(go env GOPATH)/bin/govulncheck" ./...
       - name: Build and verify release
         env:
