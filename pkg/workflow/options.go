@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"bellum-installer/pkg/core"
 )
@@ -98,7 +99,7 @@ func promptInstallLocationWith(logger *core.Logger, prompt func(string, string) 
 	def := DefaultInstallLocation()
 	fmt.Println("  Where should Bellum be installed? Use a fast SSD with plenty of free space.")
 	fmt.Printf("  %sEnter%s for %s%s%s, type another folder, or %sb%s to browse.\n", core.Bold, core.ColorReset, core.ColorBoldYellow, def, core.ColorReset, core.Bold, core.ColorReset)
-	answer := strings.TrimSpace(prompt("  "+core.ColorBoldCyan+"›"+core.ColorReset+" ", def))
+	answer := cleanTypedPath(prompt("  "+core.ColorBoldCyan+"›"+core.ColorReset+" ", def))
 	switch {
 	case strings.EqualFold(answer, "b"):
 		return pick(logger)
@@ -108,5 +109,24 @@ func promptInstallLocationWith(logger *core.Logger, prompt func(string, string) 
 		home, _ := os.UserHomeDir()
 		answer = filepath.Join(home, answer[2:])
 	}
+	// A relative answer would be joined to whatever folder the installer
+	// was started from, which is rarely what was meant.
+	if answer != "" && !filepath.IsAbs(answer) {
+		return "", fmt.Errorf("%q is not a full path: type one starting with / or ~ (for example ~/Games), or b to browse", answer)
+	}
 	return ResolvePrefixPath(answer)
+}
+
+// cleanTypedPath removes what pasting a path tends to bring along: spaces,
+// invisible formatting characters (zero-width spaces, direction marks, a
+// byte-order mark) at either end, and one pair of surrounding quotes.
+func cleanTypedPath(answer string) string {
+	trim := func(s string) string {
+		return strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) })
+	}
+	answer = trim(answer)
+	if len(answer) >= 2 && (answer[0] == '"' || answer[0] == '\'') && answer[len(answer)-1] == answer[0] {
+		answer = trim(answer[1 : len(answer)-1])
+	}
+	return answer
 }

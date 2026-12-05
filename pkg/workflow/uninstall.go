@@ -125,7 +125,7 @@ func removeOwnedLauncherAssets(prefix string, logger *core.Logger, files FileSto
 		}
 	}
 	launcher := filepath.Join(home, ".local", "bin", "Bellum")
-	if data, readErr := files.ReadFile(launcher); readErr == nil && strings.Contains(string(data), prefix) {
+	if data, readErr := files.ReadFile(launcher); readErr == nil && (ownedDesktop || wrapperPointsAt(string(data), prefix)) {
 		if err := files.Remove(launcher); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("remove owned launcher: %w", err)
 		}
@@ -153,11 +153,22 @@ func removeOwnedLauncherAssets(prefix string, logger *core.Logger, files FileSto
 
 func desktopPointsAt(content, prefix string) bool {
 	for _, line := range strings.Split(content, "\n") {
-		if strings.TrimSpace(strings.TrimPrefix(line, "Path=")) == prefix && strings.HasPrefix(line, "Path=") {
+		if strings.HasPrefix(line, "Path=") && samePath(strings.TrimSpace(strings.TrimPrefix(line, "Path=")), prefix) {
 			return true
 		}
 	}
 	return false
+}
+
+// wrapperPointsAt reports whether the Bellum wrapper script refers to prefix,
+// in the spelling given or in its physical one. The desktop entry, written
+// in the same run as the wrapper, catches any other spelling.
+func wrapperPointsAt(content, prefix string) bool {
+	if strings.Contains(content, prefix) {
+		return true
+	}
+	resolved, err := resolveExisting(filepath.Clean(prefix))
+	return err == nil && resolved != prefix && strings.Contains(content, resolved)
 }
 
 // removeWINEPREFIX removes the WINEPREFIX directory with user confirmation

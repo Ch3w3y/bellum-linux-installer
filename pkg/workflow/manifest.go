@@ -44,7 +44,10 @@ func readManifest(prefix string, files FileStore) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	if m.Version != 1 || filepath.Clean(m.Prefix) != filepath.Clean(abs) || len(m.Owned) != 1 || m.Owned[0] != "prefix" {
+	// The manifest lives inside the folder it names, so it authorizes the
+	// folder only when its recorded path leads to that same folder; the
+	// spelling may differ (e.g. /home vs /var/home on Fedora Atomic).
+	if m.Version != 1 || !samePath(m.Prefix, abs) || len(m.Owned) != 1 || m.Owned[0] != "prefix" {
 		return Manifest{}, fmt.Errorf("ownership manifest does not authorize this prefix")
 	}
 	return m, nil

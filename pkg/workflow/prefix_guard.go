@@ -34,36 +34,103 @@ const (
 var forbiddenRoots = []string{"/proc", "/sys", "/dev", "/run", "/boot", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64"}
 
 // checkPrefixPath rejects paths that can't be a Bellum prefix, before
-// anything is read from disk beyond resolving symlinks.
+// anything is read from disk beyond resolving symlinks. It returns the
+// physical path, with every symlink in the folders above it resolved, so
+// later checks and the removal itself never pass through a link.
+//
+// Links above the prefix are allowed: on Fedora Atomic systems (Bazzite,
+// Silverblue, Kinoite) /home is a symlink to /var/home, so the default
+// ~/Games/Bellum always crosses one. The prefix itself must not be a link,
+// and both the given and the resolved path must pass every check.
 func checkPrefixPath(prefix string) (string, error) {
 	if prefix == "" || !filepath.IsAbs(prefix) {
 		return "", fmt.Errorf("refusing to remove %q: the Bellum folder must be an absolute path", prefix)
 	}
 	clean := filepath.Clean(prefix)
-	if clean == "/" {
-		return "", fmt.Errorf("refusing to remove %q: that is the root of the filesystem", clean)
+	if err := checkPrefixLocation(clean, clean); err != nil {
+		return "", err
 	}
-	if filepath.Base(clean) != "Bellum" {
-		return "", fmt.Errorf("refusing to remove %q: a Bellum install folder is always named Bellum", clean)
+	if info, err := os.Lstat(clean); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		target, _ := filepath.EvalSymlinks(clean)
+		return "", fmt.Errorf("refusing to remove %q: it is a symlink (to %s), not the Bellum folder itself", clean, target)
+	} else if err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("cannot inspect %q: %w", clean, err)
+	}
+	resolved, err := resolveExisting(clean)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %q: %w", clean, err)
+	}
+	if resolved != clean {
+		if err := checkPrefixLocation(clean, resolved); err != nil {
+			return "", err
+		}
+	}
+	return resolved, nil
+}
+
+// checkPrefixLocation applies the path rules to path, naming the folder the
+// user gave (shown) in any refusal.
+func checkPrefixLocation(shown, path string) error {
+	if path == "/" {
+		return fmt.Errorf("refusing to remove %q: that is the root of the filesystem", shown)
+	}
+	if filepath.Base(path) != "Bellum" {
+		return fmt.Errorf("refusing to remove %q: a Bellum install folder is always named Bellum", shown)
 	}
 	for _, root := range forbiddenRoots {
-		if within(clean, root) {
-			return "", fmt.Errorf("refusing to remove %q: it is inside the system folder %s", clean, root)
+		if within(path, root) {
+			return fmt.Errorf("refusing to remove %q: it is inside the system folder %s", shown, root)
 		}
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if within(filepath.Clean(home), clean) {
-			return "", fmt.Errorf("refusing to remove %q: it contains your home folder", clean)
+		home = filepath.Clean(home)
+		if within(home, path) {
+			return fmt.Errorf("refusing to remove %q: it contains your home folder", shown)
+		}
+		if real, err := filepath.EvalSymlinks(home); err == nil && within(real, path) {
+			return fmt.Errorf("refusing to remove %q: it contains your home folder", shown)
 		}
 	}
-	resolved, err := filepath.EvalSymlinks(clean)
-	if err != nil && !os.IsNotExist(err) {
-		return "", fmt.Errorf("cannot resolve %q: %w", clean, err)
+	return nil
+}
+
+// resolveExisting resolves the symlinks in the longest existing leading part
+// of the absolute, clean path p and appends the rest unchanged, so a folder
+// that doesn't exist yet still gets its physical spelling.
+func resolveExisting(p string) (string, error) {
+	rest := ""
+	dir := p
+	for {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err == nil {
+			return filepath.Join(resolved, rest), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p, nil
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
 	}
-	if err == nil && resolved != clean {
-		return "", fmt.Errorf("refusing to remove %q: it is, or sits under, a symlink (to %s)", clean, resolved)
+}
+
+// samePath reports whether a and b name the same folder, however each is
+// spelled (for example /home/u/Games/Bellum and /var/home/u/Games/Bellum
+// when /home is a symlink to /var/home).
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
 	}
-	return clean, nil
+	if !filepath.IsAbs(a) || !filepath.IsAbs(b) {
+		return false
+	}
+	ra, errA := resolveExisting(a)
+	rb, errB := resolveExisting(b)
+	return errA == nil && errB == nil && ra == rb
 }
 
 // within reports whether path is dir or inside it.

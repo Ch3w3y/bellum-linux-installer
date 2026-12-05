@@ -38,3 +38,24 @@ func TestValidateBellumPrefixRequiresMarkersAndRejectsUnsafePaths(t *testing.T) 
 		t.Fatal("accepted symlink")
 	}
 }
+
+func TestLauncherAssetsMatchAnySpellingOfThePrefix(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "var", "home", "Games", "Bellum"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "var", "home"), filepath.Join(root, "home")); err != nil {
+		t.Fatal(err)
+	}
+	viaLink := filepath.Join(root, "home", "Games", "Bellum")
+	real := filepath.Join(root, "var", "home", "Games", "Bellum")
+	if !desktopPointsAt("[Desktop Entry]\nPath="+viaLink+"\n", real) {
+		t.Fatal("desktop entry with the /home spelling not matched to the /var/home one")
+	}
+	if !wrapperPointsAt("WINEPREFIX='"+real+"'\n", viaLink) {
+		t.Fatal("wrapper with the physical spelling not matched")
+	}
+	if desktopPointsAt("Path="+filepath.Join(root, "elsewhere", "Bellum")+"\n", real) {
+		t.Fatal("another prefix matched")
+	}
+}
