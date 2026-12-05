@@ -325,9 +325,35 @@ func TestUpdateRefreshesLauncherOnlyForFinishedInstalls(t *testing.T) {
 }
 
 func TestResolvePrefixPathRejectsControlCharacters(t *testing.T) {
-	for _, input := range []string{"/tmp/Games\nExec=evil", "/tmp/Ga\tmes", "/tmp/\x1b[31mGames"} {
+	for _, input := range []string{"/tmp/Games\nExec=evil", "/tmp/Ga\tmes", "/tmp/\x1b[31mGames", "\u200b/tmp/Games", "/tmp/Ga\u200emes"} {
 		if got, err := ResolvePrefixPath(input); err == nil {
 			t.Fatalf("%q accepted as %q", input, got)
 		}
+	}
+}
+
+func TestUpdateRecordsThePrefixAsSpelledNow(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	logger, _ := core.NewLogger("")
+	root := t.TempDir()
+	real := filepath.Join(root, "var", "home", "Bellum")
+	if err := os.MkdirAll(filepath.Join(real, "drive_c"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "var", "home"), filepath.Join(root, "home")); err != nil {
+		t.Fatal(err)
+	}
+	viaLink := filepath.Join(root, "home", "Bellum")
+	if err := writeManifest(real, osFiles{}); err != nil {
+		t.Fatal(err)
+	}
+	generate := func(launchers.LauncherConfig) error { return nil }
+	config := InstallConfig{WINEPREFIX: viaLink, ProtonPath: "/new/proton", Workdir: filepath.Join("..", "..")}
+	if err := runUpdateWith(config, logger, generate); err != nil {
+		t.Fatal(err)
+	}
+	m, err := readManifest(viaLink, osFiles{})
+	if err != nil || m.Prefix != viaLink {
+		t.Fatalf("manifest prefix %q, %v; want %q", m.Prefix, err, viaLink)
 	}
 }

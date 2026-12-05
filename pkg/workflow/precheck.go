@@ -53,6 +53,11 @@ func ResolvePrefixPath(input string) (string, error) {
 	if strings.IndexFunc(input, unicode.IsControl) >= 0 {
 		return "", fmt.Errorf("the install location contains a control character")
 	}
+	// Invisible formatting characters (zero-width spaces and the like)
+	// arrive with pasted text and make a path look right but mean another.
+	if strings.IndexFunc(input, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) >= 0 {
+		return "", fmt.Errorf("the install location contains an invisible character (often picked up when pasting); type the path instead")
+	}
 	abs, err := filepath.Abs(input)
 	if err != nil {
 		return "", fmt.Errorf("resolve install location %q: %w", input, err)

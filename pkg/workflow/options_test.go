@@ -125,10 +125,22 @@ func TestInstallLocationPrompt(t *testing.T) {
 		"~/Games":         filepath.Join(home, "Games", "Bellum"),
 		"/mnt/ssd":        "/mnt/ssd/Bellum",
 		"/mnt/ssd/Bellum": "/mnt/ssd/Bellum",
+		// Pasted paths: quotes, spaces and invisible characters at the ends.
+		"\"/mnt/ssd\"":          "/mnt/ssd/Bellum",
+		"  '/mnt/ssd/Bellum'  ": "/mnt/ssd/Bellum",
+		"\u200b/mnt/ssd\u200b":  "/mnt/ssd/Bellum",
+		"\ufeff/mnt/ssd":        "/mnt/ssd/Bellum",
 	} {
 		got, err := promptInstallLocationWith(logger, scripted(answer), noPick)
 		if err != nil || got != want {
 			t.Errorf("answer %q: got %q, %v; want %q", answer, got, err, want)
+		}
+	}
+	// A relative answer is refused instead of being joined to the folder
+	// the installer was started from.
+	for _, answer := range []string{"Games", "var/home/user/Games/Bellum", "./Bellum"} {
+		if got, err := promptInstallLocationWith(logger, scripted(answer), noPick); err == nil {
+			t.Errorf("relative answer %q accepted as %q", answer, got)
 		}
 	}
 	picked := false

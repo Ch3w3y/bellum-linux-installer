@@ -155,20 +155,118 @@ func TestRemoveBellumPrefixRefusesSymlinks(t *testing.T) {
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	prefix := makeBellumPrefix(t, filepath.Join(root, "real"))
 
-	linkParent := filepath.Join(root, "alias")
-	if err := os.Symlink(filepath.Join(root, "real"), linkParent); err != nil {
-		t.Fatal(err)
-	}
+	// The Bellum folder itself is a link: refused.
 	direct := filepath.Join(root, "other", "Bellum")
 	_ = os.MkdirAll(filepath.Dir(direct), 0700)
 	if err := os.Symlink(prefix, direct); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{filepath.Join(linkParent, "Bellum"), direct} {
-		files := &recordingFiles{}
-		if err := removeBellumPrefix(path, proofInstalled, files); err == nil || len(files.removed) != 0 {
-			t.Fatalf("%s: symlinked path accepted: %v %v", path, err, files.removed)
+	files := &recordingFiles{}
+	if err := removeBellumPrefix(direct, proofInstalled, files); err == nil || len(files.removed) != 0 {
+		t.Fatalf("symlinked prefix accepted: %v %v", err, files.removed)
+	}
+
+	// A link above the prefix that leads into a system folder: refused.
+	sys := filepath.Join(root, "sys")
+	if err := os.Symlink("/etc", sys); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkPrefixPath(filepath.Join(sys, "Bellum")); err == nil {
+		t.Fatal("prefix reached through a link into /etc accepted")
+	}
+
+	// A link above the prefix that leads to the home folder's parent: refused.
+	home := filepath.Join(root, "home")
+	if err := os.MkdirAll(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(home, filepath.Join(root, "Bellum")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkPrefixPath(filepath.Join(root, "Bellum")); err == nil {
+		t.Fatal("link to the home folder accepted")
+	}
+}
+
+// On Fedora Atomic systems (Bazzite, Silverblue) /home is a symlink to
+// /var/home, so the default ~/Games/Bellum always sits under a link.
+func TestPrefixUnderSymlinkedHomeIsAccepted(t *testing.T) {
+	root := t.TempDir()
+	varHome := filepath.Join(root, "var", "home", "user")
+	if err := os.MkdirAll(varHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "var", "home"), filepath.Join(root, "home")); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(root, "home", "user")
+	t.Setenv("HOME", linked)
+	real := filepath.Join(varHome, "Games", "Bellum")
+	viaLink := filepath.Join(linked, "Games", "Bellum")
+
+	// Installed through the link, so the manifest records the /home spelling.
+	makeBellumPrefix(t, filepath.Dir(viaLink))
+
+	got, err := checkPrefixPath(viaLink)
+	if err != nil || got != real {
+		t.Fatalf("checkPrefixPath(%s) = %q, %v; want %q", viaLink, got, err, real)
+	}
+	for _, p := range []string{viaLink, real} {
+		if _, err := readManifest(p, DefaultBoundaries.Files); err != nil {
+			t.Fatalf("manifest refused for %s: %v", p, err)
 		}
+		if state, err := inspectPrefix(p, DefaultBoundaries.Files); err != nil || state != prefixInstalled {
+			t.Fatalf("inspectPrefix(%s) = %v, %v", p, state, err)
+		}
+		if _, err := verifyBellumPrefix(p, proofInstalled, DefaultBoundaries.Files); err != nil {
+			t.Fatalf("verifyBellumPrefix(%s): %v", p, err)
+		}
+	}
+
+	// A copy of the folder elsewhere is still not authorized by the manifest.
+	copyDir := filepath.Join(root, "copy", "Bellum")
+	if err := os.MkdirAll(copyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(real, manifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(copyDir, manifestName), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readManifest(copyDir, DefaultBoundaries.Files); err == nil {
+		t.Fatal("copied manifest authorized another folder")
+	}
+
+	// Removal goes to the physical folder, never through the link.
+	files := &recordingFiles{}
+	if err := removeBellumPrefix(viaLink, proofInstalled, files); err != nil {
+		t.Fatal(err)
+	}
+	if len(files.removed) != 1 || files.removed[0] != real {
+		t.Fatalf("removed %v, want [%s]", files.removed, real)
+	}
+}
+
+func TestResolveExisting(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "real"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "real"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := filepath.EvalSymlinks(filepath.Join(root, "real"))
+	got, err := resolveExisting(filepath.Join(root, "link", "a", "Bellum"))
+	if err != nil || got != filepath.Join(want, "a", "Bellum") {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if !samePath(filepath.Join(root, "link", "x"), filepath.Join(root, "real", "x")) {
+		t.Fatal("same folder, different spelling, not matched")
+	}
+	if samePath(filepath.Join(root, "link", "x"), filepath.Join(root, "real", "y")) {
+		t.Fatal("different folders matched")
 	}
 }
 

@@ -224,6 +224,13 @@ func runUpdateWith(config InstallConfig, logger *core.Logger, generate func(laun
 	if state != prefixInstalled {
 		return fmt.Errorf("%s is not a finished Bellum install", config.WINEPREFIX)
 	}
+	// Record the folder as it is spelled now, which is also how the
+	// regenerated wrapper and shortcuts spell it.
+	if m, err := readManifest(config.WINEPREFIX, DefaultBoundaries.Files); err == nil && filepath.Clean(m.Prefix) != filepath.Clean(config.WINEPREFIX) {
+		if err := writeManifest(config.WINEPREFIX, DefaultBoundaries.Files); err != nil {
+			return fmt.Errorf("refresh Bellum ownership manifest: %w", err)
+		}
+	}
 	logger.Info("Updating the Bellum launcher and settings...")
 	setPrefixEnv(config.WINEPREFIX, config.ProtonPath)
 	if err := generateLauncherWith(config, logger, generate); err != nil {
