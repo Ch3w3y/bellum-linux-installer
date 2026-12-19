@@ -154,7 +154,9 @@ export BELLUM_VKBASALT=1   # vkBasalt post-processing (needs vkbasalt)
 ```
 
 **Logs.** The launcher, game and launcher updates log to
-`<install folder>/launcher.log`. The installer logs to
+`<install folder>/launcher.log`; lines marked `[bellum]` are timestamped, so a
+slow start shows whether the time went to the launcher update check or to
+the launcher itself. The installer logs to
 `~/.local/share/bellum-installer/<version>/logs/installer.log`, and every error
 message ends with that path.
 

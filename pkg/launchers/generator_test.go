@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -200,6 +201,13 @@ func TestWrapperUpdatesLauncherFirstAndStartsEvenIfUpdateFails(t *testing.T) {
 		if string(got) != want {
 			t.Fatalf("trace = %q, want %q", got, want)
 		}
+		if cfg.ToolPath == tool {
+			log, _ := os.ReadFile(filepath.Join(prefix, "launcher.log"))
+			check, done := strings.LastIndex(string(log), "] Checking for launcher updates"), strings.LastIndex(string(log), "] Launcher update check finished")
+			if check < 0 || done < check {
+				t.Fatalf("update step not timestamped on both sides:\n%s", log)
+			}
+		}
 	}
 	if !strings.Contains(generateWrapperContent(LauncherConfig{Wineprefix: prefix, ToolPath: tool}), "update-launcher") ||
 		strings.Contains(generateWrapperContent(LauncherConfig{Wineprefix: prefix}), "update-launcher") {
@@ -278,5 +286,20 @@ func TestWrapperHintsAtDoubleInputOutsideSteam(t *testing.T) {
 	log, _ = os.ReadFile(filepath.Join(prefix, "launcher.log"))
 	if strings.Contains(string(log), "double input") {
 		t.Fatalf("hint when started from Steam:\n%s", log)
+	}
+}
+
+func TestWrapperTimestampsEachStartupStep(t *testing.T) {
+	wrapper, prefix, _ := wrapperFixture(t, "", nil)
+	if out, err := exec.Command("bash", wrapper).CombinedOutput(); err != nil {
+		t.Fatalf("wrapper failed: %v %s", err, out)
+	}
+	log, _ := os.ReadFile(filepath.Join(prefix, "launcher.log"))
+	stamp := regexp.MustCompile(`(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[bellum\] (Starting Bellum|Starting the Astarte Launcher)`)
+	if got := len(stamp.FindAll(log, -1)); got != 2 {
+		t.Fatalf("want 2 timestamped markers, got %d:\n%s", got, log)
+	}
+	if i, j := strings.Index(string(log), "Starting the Astarte Launcher"), strings.Index(string(log), "umu-run"); i < 0 || j < i {
+		t.Fatalf("launch marker must come before umu-run's output:\n%s", log)
 	}
 }

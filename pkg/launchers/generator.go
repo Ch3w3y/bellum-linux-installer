@@ -77,6 +77,9 @@ if ! flock -n 9; then
 fi
 touch "$WINEPREFIX/launcher.log"
 chmod 0600 "$WINEPREFIX/launcher.log"
+# Timestamped markers show in launcher.log where a slow start spends its time.
+bellum_mark() { printf '%%(%%Y-%%m-%%d %%H:%%M:%%S)T [bellum] %%s\n' -1 "$*" >> "$WINEPREFIX/launcher.log"; }
+bellum_mark "Starting Bellum"
 %sexport GAMEID="${GAMEID:-nonsteam}"
 export UMU_LOG=1
 # Keep the container alive while the launcher and game share the Wine session.
@@ -102,6 +105,7 @@ fi
 if [ -z "${SteamGameId:-}" ] && command -v pgrep >/dev/null && pgrep -u "$(id -u)" -x steam >/dev/null 2>&1; then
   echo "Note: Bellum was started outside Steam while Steam is running. If a controller sends double input, close Steam or start Bellum from Steam (Add a Non-Steam Game)." >> "$WINEPREFIX/launcher.log"
 fi
+bellum_mark "Starting the Astarte Launcher (umu-run, Proton, then the launcher window)"
 exec "${cmd[@]}" >> "$WINEPREFIX/launcher.log" 2>&1
 `, shellQuote(filepath.Join(config.Wineprefix, "launch_vars.env")), shellQuote(launcherExe), launcherUpdateBlock(config.ToolPath))
 }
@@ -115,8 +119,10 @@ func launcherUpdateBlock(tool string) string {
 	}
 	return `BELLUM_TOOL=` + shellQuote(tool) + `
 if [ -x "$BELLUM_TOOL" ]; then
+  bellum_mark "Checking for launcher updates"
   "$BELLUM_TOOL" update-launcher "$WINEPREFIX" >> "$WINEPREFIX/launcher.log" 2>&1 ||
     echo "Launcher update check failed; starting the installed launcher." >> "$WINEPREFIX/launcher.log"
+  bellum_mark "Launcher update check finished"
 fi
 `
 }
