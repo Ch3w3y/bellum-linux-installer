@@ -24,10 +24,10 @@ type Versions struct {
 // DefaultVersions contains the version configuration
 var DefaultVersions = Versions{
 	Workdir:       ".",
-	ProtonVer:     "proton-cachyos-11.0-20261015-slr-x86_64",
+	ProtonVer:     "proton-cachyos-11.0-20261204-slr-x86_64",
 	ProtonBaseURL: "https://github.com/CachyOS/proton-cachyos/releases/download",
 	// SHA-256 from the official CachyOS GitHub release asset metadata.
-	ProtonSHA256: "35e16eab636724e3ed7aa8e2dbc33eb8e102e0c63bbc28b5a39af544c75d5bd3",
+	ProtonSHA256: "16c7ce58c51379210e80c6ea90df688b86bcae7bfe3824acf7d558446a2b5cf9",
 	// umu-launcher's self-contained zipapp (needs only python3), so users
 	// don't have to find a distro package for it.
 	UMUVersion:      "1.4.4",
